@@ -22,6 +22,7 @@
     "test:platform": "node --test tests/test-platform.js",
     "start:advanced": "node server/index.js",
     "test:free": "node --test tests/test-free-cloud.js",
+    "test:split": "node --test tests/test-split-hosting.js",
     "test:workspace": "node --test tests/test-workspace.js"
   },
   "dependencies": {

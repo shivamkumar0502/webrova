@@ -2,6 +2,7 @@ import express from 'express';
 import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { fail } from './store.js';
+import { isAllowedOrigin } from '../frontend.js';
 import { validateProject, generateProject } from '../free/generation.js';
 import { buildReport } from '../../shared/buildReport.js';
 const derive = promisify(scrypt);
@@ -9,7 +10,7 @@ const hashPassword = async (password,salt=randomBytes(16).toString('hex')) => sa
 const checkPassword = async (password,hash) => { const actual=await hashPassword(password,hash.split(':')[0]); return actual.length===hash.length && timingSafeEqual(Buffer.from(actual),Buffer.from(hash)); };
 const sessionToken = req => /(?:^|;\s*)wr_session=([A-Za-z0-9_-]{43})(?:;|$)/.exec(req.headers.cookie||'')?.[1];
 const bounded = (value, fallback, max) => Number.isInteger(Number(value)) && Number(value)>0 ? Math.min(Number(value),max) : fallback;
-export function workspaceRouter({ store, ownerKey = '', model = 'gemini-2.5-flash', generate = generateProject, secure = true, limits = {} }={}) {
+export function workspaceRouter({ store, ownerKey = '', model = 'gemini-2.5-flash', generate = generateProject, secure = true, limits = {}, origins = [] }={}) {
   const router=express.Router();
   const caps={user:bounded(limits.user,3,20),global:bounded(limits.global,20,200),ip:bounded(limits.ip,6,30)};
   const route=fn=>(req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
@@ -18,8 +19,7 @@ export function workspaceRouter({ store, ownerKey = '', model = 'gemini-2.5-flas
   router.use((req,res,next)=>{
     if(!store)return res.status(503).json({error:'Cloud workspace needs MONGODB_URI in the server environment. Sample projects and local history still work.'});
     if(!['GET','HEAD'].includes(req.method)) {
-      const origin=req.get('origin');
-      if(origin) { try { if(new URL(origin).host!==req.get('host'))throw Error(); } catch { return res.status(403).json({error:'Use this app from its own website.'}); } }
+      if(!isAllowedOrigin(req,origins))return res.status(403).json({error:'Use this app from its own website.'});
       if(!req.is('application/json'))return res.status(415).json({error:'Use a JSON request.'});
     }
     next();

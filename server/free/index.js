@@ -5,12 +5,15 @@ import { fileURLToPath } from 'node:url';
 import { workspaceRouter } from '../workspace/routes.js';
 import { connectStore } from '../workspace/store.js';
 import { generateProject } from './generation.js';
+import { parseFrontendUrls, isAllowedOrigin, proxiedClientIp } from '../frontend.js';
 import { normalizeApiKey, hasApiKeyFormat } from '../../shared/apiKey.js';
 
-export function createFreeApp({ generate = generateProject, store = null, ownerKey = process.env.GEMINI_API_KEY || '', secure = process.env.NODE_ENV === 'production', limits = {} } = {}) {
+export function createFreeApp({ generate = generateProject, store = null, ownerKey = process.env.GEMINI_API_KEY || '', secure = process.env.NODE_ENV === 'production', limits = {}, frontendUrl = process.env.FRONTEND_URL || '', proxySecret = process.env.PROXY_SECRET || '' } = {}) {
+  const origins = parseFrontendUrls(frontendUrl);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
+  app.use(proxiedClientIp(proxySecret));
   app.use(express.json({ limit: '400kb' }));
   app.use((req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -19,18 +22,14 @@ export function createFreeApp({ generate = generateProject, store = null, ownerK
     if (req.path.startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
     next();
   });
-  app.use('/api/workspace', workspaceRouter({ store, ownerKey, generate, secure, limits, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' }));
+  app.use('/api/workspace', workspaceRouter({ store, ownerKey, generate, secure, limits, origins, model: process.env.GEMINI_MODEL || 'gemini-2.5-flash' }));
   app.get('/api/health', (_req, res) => res.json({ status: 'ok', mode: 'free-cloud', ai: store && ownerKey ? 'server-managed-gemini' : 'bring-your-own-gemini-key', execution: 'frontend-preview-only', storage: store ? 'mongodb-workspace' : 'browser-export', version: '4.1.0', workspace: !!store }));
   let active = 0;
   const lastRequest = new Map();
   const sweeper = setInterval(() => { for (const [key, at] of lastRequest) if (Date.now() - at > 60000) lastRequest.delete(key); }, 60000);
   sweeper.unref();
   app.post('/api/generate', async (req, res) => {
-    const origin = req.get('origin');
-    if (origin) {
-      try { if (new URL(origin).host !== req.get('host')) return res.status(403).json({ error: 'Use this app from its own website.' }); }
-      catch { return res.status(403).json({ error: 'Invalid origin' }); }
-    }
+    if (!isAllowedOrigin(req, origins)) return res.status(403).json({ error: 'Use this app from its own website.' });
     const requirement = req.body?.requirement;
     if (typeof requirement !== 'string' || requirement.trim().length < 10 || requirement.length > 6000) return res.status(400).json({ error: 'Describe your app in 10–6000 characters.' });
     // BYOK only: no public endpoint can consume the owner's shared paid credentials.
@@ -61,6 +60,8 @@ export function createFreeApp({ generate = generateProject, store = null, ownerK
     }
   });
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Endpoint not found' }));
+  // With a separate frontend this service is API-only; old page and share links are forwarded.
+  if (origins.length) app.get('*', (req, res) => res.redirect(302, origins[0] + req.originalUrl));
   const dist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../dashboard/dist');
   app.use(express.static(dist));
   app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
