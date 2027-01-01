@@ -4,7 +4,7 @@ A portfolio app builder with private cloud workspaces, bounded AI generation, ve
 
 ## Activate on the existing Render service
 
-Keep the Node runtime and free web instance. Build: `npm ci --omit=dev && npm run build`. Start: `npm start`.
+Keep the Node runtime and free web instance. Build: `npm ci --omit=dev`. Start: `npm start`. The frontend is deployed on Vercel; see README → Deploy.
 
 Set these in Render → webrova-builder → Environment, then deploy:
 
@@ -14,6 +14,8 @@ Set these in Render → webrova-builder → Environment, then deploy:
 | `MONGODB_DB` | `webrova` (default database name) |
 | `GEMINI_API_KEY` | Your private Gemini API key; never a `VITE_` variable |
 | `NODE_ENV` | `production` |
+| `FRONTEND_URL` | Your Vercel site URL, e.g. `https://webrova.vercel.app` |
+| `PROXY_SECRET` | Long random value, the same as in Vercel |
 | `DAILY_USER_BUILDS` | `3` |
 | `DAILY_GLOBAL_BUILDS` | `20` |
 | `DAILY_IP_BUILDS` | `6` |

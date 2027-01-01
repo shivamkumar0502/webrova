@@ -15,14 +15,25 @@ Read **[WORKSPACE.md](WORKSPACE.md)** for activation, environment variables, sec
 
 ## Deploy
 
-Use a **Node Web Service** on Render with the existing Free compute plan:
+Frontend on **Vercel**, backend on **Render**. The browser only talks to the Vercel domain; `vercel.json` proxies `/api/*` to Render, so the HttpOnly, SameSite=Strict login cookie stays first-party and no CORS is needed.
 
-- Build: `npm ci --omit=dev && npm run build`
+**Backend: Render Node Web Service**
+
+- Build: `npm ci --omit=dev`
 - Start: `npm start`
-- Runtime: Node 22+; `NODE_ENV=production`.
-- Cloud activation: set `MONGODB_URI` and `GEMINI_API_KEY` as server-side environment secrets. Never put them in `VITE_` variables or commit them.
-- Optional health path: `/api/health`.
-- No Docker, E2B, Redis or attached disk is required.
+- Runtime: Node 22+; `NODE_ENV=production`; optional health path `/api/health`.
+- Secrets: `MONGODB_URI` and `GEMINI_API_KEY`. Never put them in Vercel, in `VITE_` variables or in a commit.
+- `FRONTEND_URL`: the Vercel site, e.g. `https://webrova.vercel.app` (comma-separate extra domains). Requests from other origins are rejected, and page visits to the Render URL are forwarded to the first entry.
+- `PROXY_SECRET`: a long random value, identical to the one in Vercel. Without it, all visitors share one per-IP limit.
+
+**Frontend: Vercel project**
+
+- Import this repository and keep Root Directory as the repository root; `vercel.json` sets the build and output.
+- Add `PROXY_SECRET` before the first deploy, and redeploy after changing it.
+- If the Render URL changes, update `dest` in `vercel.json`.
+- Preview URLs can load pages but cannot sign in or build unless added to `FRONTEND_URL`.
+
+If `FRONTEND_URL` is empty, the server still serves `dashboard/dist` itself (build with `npm ci --omit=dev && npm run build`), which is the single-service setup. No Docker, E2B, Redis or attached disk is required.
 
 Without the cloud secrets, Studio supports sample/local projects and explicitly shows cloud setup pending. The existing **`/byok`** builder remains available during migration; its page-memory Gemini key is supplied by each user, never saved in browser storage, and never replaced by an owner key.
 
